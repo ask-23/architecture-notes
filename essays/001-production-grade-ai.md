@@ -1,93 +1,54 @@
 # What Production-Grade AI Actually Means
 
-Production-grade AI is not defined by the model name.
+There's a gap between the hugely valuable and resolutely non-deterministic models and the stubborn deterministic reality of production use. Humans and the systems they build are still biased towards deterministic outcomes. So we build stuff around the models. The evaluation layer, the rollback paths, the audit trails, the question of who gets paged when the output starts drifting. The model call itself is a dependency with probabilistic behavior, which is a strange thing to put at the center of a feature, and most of the work of making it production-grade is the work of treating it like one.
 
-It is defined by the operating system around the model: evaluation, observability, rollout controls, rollback paths, ownership, and evidence that the system behaved as intended.
-
-A model call is not a product capability. It is a dependency with probabilistic behavior.
-
-That distinction changes the delivery model.
+That framing changes how you ship. But it's not a new paradigm. It's just platform engineering, platform thinking with an AI gloss.
 
 ## The common failure
 
-Most teams begin with the visible part: prompt, retrieval, agent loop, API call, UI. That is understandable. It is also incomplete.
+There is a not inconsiderable effort involved in getting the solution working with the prompt retrieval steps, the agent loops, and the API calls. Good luck with your VUI. As with traditional software, reliability needs to be designed in.
 
-The system becomes production-grade only when the invisible parts are designed:
+The system becomes serious the moment somebody starts answering the boring questions. What proves the output is good enough? What records the model version, the prompt template, the retrieval context, the tools that got called? What happens if quality degrades — not crashes, just slowly gets worse? What happens when latency doubles? When cost spikes? When a tool call mutates the wrong record in production?
 
-- What proves the output is good enough?
-- What records the model, prompt, retrieval context, and tool calls used?
-- What happens when the output gets worse?
-- What happens when latency doubles?
-- What happens when cost spikes?
-- What happens when a tool call mutates the wrong thing?
-- Who owns the failure?
+These are not new questions with complicated answers. They're the same questions that Google officially raised for everybody else when they wrote the book on reliability engineering. They aren't complicated questions; they are just questions you have to have answers for.
 
-The answers do not need to be complex. They need to exist.
+## Basic feature set
 
-## Minimum operating envelope
+A serious AI delivery path covers, roughly:
 
-A serious AI delivery path should include:
+- evaluation coverage for the behaviors that matter
+- traceability across prompt, model, retrieval, tools, and output
+- rollback metadata for the things you'd want to revert — model version, prompt, retrieval index, feature flag state
+- failure classification, so that "bad output," "timeout," "refusal," "tool failure," and "policy violation" aren't all treated as one generic error type
+- a defined escalation path for cases where autonomous action would have real cost
+- release evidence that survives an audit or an incident review
 
-1. **Evaluation coverage** for important behavior.
-2. **Traceability** across prompt, model, retrieval context, tool calls, and output.
-3. **Rollback metadata** for model, prompt, retrieval index, and feature flag state.
-4. **Failure classification** so bad output, timeout, refusal, tool failure, and policy failure are not all treated as generic errors.
-5. **Human escalation paths** where autonomous action has real cost.
-6. **Release evidence** that can survive audit or incident review.
+If this looks familiar, good. Most of the effort involved in the above is in gaining agreement/mind-share on why it's needed. After that, the 'build' effort is comparatively minimal.
 
-This is not bureaucracy. It is production hygiene.
+## Evaluation
 
-## Evaluation is not optional
+If you can't evaluate a change, then you don't know what it is. And if you don't know what your change is, you can't put it into production 'to see what happens'.
 
-A team that cannot evaluate an AI change cannot safely ship it.
+Early evaluation can be embarrassingly simple. A curated set of examples or even better — the failures you've already seen. A few quality gates for those. Latency and cost ceilings. A scoring rubric for the specific task at hand. The cultural shift is not small and it matters more than any of these individually: once a team treats a model change as a behavioral change, the rest of the practice tends to follow.
 
-Evaluation does not need to start as a full research platform. Early evaluation can be simple:
+## Observability for the AI layer
 
-- curated examples
-- regression cases from prior failures
-- quality gates for known bad behavior
-- task-specific scoring rubrics
-- latency and cost thresholds
+For AI systems you want, at minimum: model name and version, prompt template version, the retrieval query plus the IDs of the documents it returned, the tools the model asked to call and the ones that actually executed, token usage, latency broken down by stage, evaluator output when you have one, and the reason for any refusal or escalation.
 
-The important move is cultural: a model change is a behavioral change, and behavioral changes require evidence.
+If that reads as idealistic you can treat it as aspirational — but vital.
 
-## Observability must include the AI layer
+Without those, incident review becomes anecdotal and a pastime.
 
-Traditional logs are not enough.
+## Designing rollback before launch
 
-For AI systems, useful observability includes:
+Rollback isn't easy in any system. I don't buy the argument that it gets harder when the thing you're rolling back is behavior — stateless rollback fails plenty often on its own. Just the other week I rolled back a failing service and walked straight into a schema migration I'd forgotten was part of the same deploy. The rolled-back version couldn't talk to the database the new version had just changed. Classic.
 
-- model name and version
-- prompt or prompt template version
-- retrieval query and document IDs
-- tool calls requested and executed
-- token usage
-- latency by stage
-- confidence or evaluator result where available
-- refusal/escalation reason
+AI rollback can mean reverting a prompt, reverting to a previous model version, freezing the retrieval index, disabling a particular tool, falling back to a deterministic rules path, or narrowing the autonomy boundary while you investigate. Sometimes it means forcing human review on the whole flow until you understand what changed. The specific mechanism depends on what you built. But if you can't degrade safely in production, drama will follow.
 
-Without this, incident review becomes folklore.
+## The test I use
 
-## Rollback must be designed before launch
+Before I'll let a team call an AI feature production-ready, I ask one question:
 
-Rollback is easy for stateless code and hard for behavior.
+> If this thing gets worse tomorrow — not breaks, just *gets worse* — how will you know, how fast will you know, and what can you safely turn off while you figure it out?
 
-AI rollback may include:
-
-- reverting a prompt
-- reverting a model
-- disabling an agent tool
-- falling back to a rules path
-- freezing an index
-- narrowing the autonomy boundary
-- forcing human review
-
-If the system cannot degrade safely, it is not production-grade.
-
-## The useful test
-
-Ask this before calling an AI feature production-ready:
-
-> If this system gets worse tomorrow, how will we know, how fast will we know, and what can we safely turn off?
-
-If the answer is vague, the system is not ready.
+If the answer is vague, the system isn't ready. If the answer is "we'll see it in user complaints," it definitely isn't.
